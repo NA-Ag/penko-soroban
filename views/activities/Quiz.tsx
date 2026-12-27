@@ -1,3 +1,4 @@
+import { useAdvance } from '../../components/useAdvance';
 import React, { useMemo, useState } from 'react';
 import type { Activity } from '../../core/lessons';
 import { randomInt, tableQuestion } from '../../core/problems';
@@ -31,10 +32,10 @@ const Quiz: React.FC<ActivityProps<Quiz>> = ({ activity, onDone }) => {
     else setIndex(i => i + 1);
   };
 
+  const manual = useAdvance(feedback === 'good', next, AFTER_CORRECT_MS / 2);
   const submit = (answer: number) => {
     if (answer === q.answer) {
       setFeedback('good');
-      window.setTimeout(next, AFTER_CORRECT_MS / 2);
     } else {
       setFeedback('bad');
       setSlips(s => s + 1);
@@ -51,10 +52,10 @@ const Quiz: React.FC<ActivityProps<Quiz>> = ({ activity, onDone }) => {
       <Bubble tone={feedback ?? 'plain'} pose={feedback === 'good' ? 'jump' : 'talk'}>
         {feedback === 'good' ? t.common.correct : feedback === 'bad' ? fill(t.common.wrong, { answer: q.answer }) : question}
       </Bubble>
-      <p className="text-center font-extrabold text-5xl tabular py-4" aria-hidden="true">
-        {activity.kind === 'table' ? `${q.a} × ${q.b}` : `${q.a} + ? = ${activity.kind === 'five' ? 5 : 10}`}
+      <p className="text-center font-extrabold text-3xl sm:text-5xl tabular py-4" aria-hidden="true">
+        {activity.kind === 'table' ? `${q.a} × ${q.b}${feedback ? ' = ' + q.answer : ''}` : `${q.a} + ${feedback ? q.answer : '?'} = ${activity.kind === 'five' ? 5 : 10}`}
       </p>
-      {feedback === 'bad' ? <ContinueButton onClick={next} /> : <AnswerInput key={index} onSubmit={submit} disabled={feedback === 'good'} />}
+      {manual || feedback === 'bad' ? <ContinueButton onClick={next} /> : <AnswerInput key={index} onSubmit={submit} disabled={feedback === 'good'} />}
     </div>
   );
 };

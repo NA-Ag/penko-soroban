@@ -17,7 +17,9 @@
     <script>
       // Apply the saved or system theme before first paint, so dark mode never flashes light
       try {
-        var saved = JSON.parse(localStorage.getItem('penko-soroban/settings') || '{}').theme;
+        var preferences = JSON.parse(localStorage.getItem('penko-soroban/settings') || '{}');
+        if (preferences.contrast) document.documentElement.classList.add('contrast');
+        var saved = preferences.theme;
         if (saved === 'dark' || ((!saved || saved === 'system') && matchMedia('(prefers-color-scheme: dark)').matches)) {
           document.documentElement.classList.add('dark');
         }

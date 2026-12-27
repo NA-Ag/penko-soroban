@@ -28,8 +28,12 @@ export const Shell: React.FC<{ section: SectionId; focus?: boolean; children: Re
 
   return (
     <div className="min-h-[100dvh] lg:flex">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:bg-surface focus:p-3"
+        onClick={e => { e.preventDefault(); document.getElementById('main')?.focus(); }}>
+        {t.access.skip}
+      </a>
       {/* Desktop sidebar */}
-      <aside className="hidden lg:flex lg:flex-col w-60 shrink-0 h-[100dvh] sticky top-0 border-r border-line bg-surface/60 px-4 py-5">
+      <aside className="hidden lg:flex lg:flex-col w-60 shrink-0 h-[100dvh] sticky top-0 overflow-y-auto border-r border-line bg-surface/60 px-4 py-5">
         <div className="px-2 mb-8">{brand}</div>
         <nav aria-label={t.nav.main} className="flex flex-col gap-1">
           {SECTIONS.map(s => {
@@ -59,7 +63,7 @@ export const Shell: React.FC<{ section: SectionId; focus?: boolean; children: Re
         </a>
       </header>
 
-      <main id="main" className={`flex-1 min-w-0 lg:pb-0 ${focus ? 'pb-6' : 'pb-24'}`}>{children}</main>
+      <main id="main" tabIndex={-1} className={`flex-1 min-w-0 lg:pb-0 ${focus ? 'pb-6' : 'pb-24'}`}>{children}</main>
 
       {/* Phone tab bar */}
       <nav aria-label={t.nav.main} className={`${focus ? 'hidden' : 'lg:hidden'} fixed bottom-0 inset-x-0 z-30 border-t border-line bg-surface/95 backdrop-blur pb-[env(safe-area-inset-bottom)]`}>
@@ -70,7 +74,7 @@ export const Shell: React.FC<{ section: SectionId; focus?: boolean; children: Re
               <a key={s.id} href={routeHref(s.id)} aria-current={active ? 'page' : undefined}
                 className={`flex flex-col items-center gap-1 pt-2 pb-1.5 text-[11px] font-medium leading-tight ${active ? 'text-shu' : 'text-muted'}`}>
                 <Seal kanji={s.kanji} filled={active} size={26} />
-                <span className="text-center px-0.5">{t.nav[s.id]}</span>
+                <span className="text-center px-0.5 [overflow-wrap:anywhere]">{t.nav[s.id]}</span>
               </a>
             );
           })}

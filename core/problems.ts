@@ -52,9 +52,9 @@ const pickDigits = (random: Random, digits: ListSpec['digits']) =>
 const maxDigits = (digits: ListSpec['digits']) => (typeof digits === 'number' ? digits : digits[1]);
 
 export const rodsFor = (spec: Pick<ListSpec, 'digits' | 'terms' | 'ops'>) =>
-  maxDigits(spec.digits) + (spec.ops === '-' ? 1 : Math.ceil(Math.log10(spec.terms + 1)) + 1);
+  maxDigits(spec.digits) + (spec.ops === '-' ? 2 : Math.ceil(Math.log10(spec.terms + 1)) + 1);
 
-export const listProblem = (spec: ListSpec, random: Random = Math.random): ListProblem => {
+export const tryListProblem = (spec: ListSpec, random: Random): ListProblem | null => {
   const rods = spec.rods ?? rodsFor(spec);
   for (let attempt = 0; attempt < 400; attempt++) {
     const terms: Term[] = [];
@@ -92,6 +92,12 @@ export const listProblem = (spec: ListSpec, random: Random = Math.random): ListP
     if (spec.require && ![...used].some(t => spec.require!.includes(t))) continue;
     return { kind: 'list', terms, answer: total, totals };
   }
+  return null;
+};
+
+export const listProblem = (spec: ListSpec, random: Random = Math.random): ListProblem => {
+  const problem = tryListProblem(spec, random);
+  if (problem) return problem;
   throw new Error(`Couldn't make a problem for ${JSON.stringify(spec)}`);
 };
 

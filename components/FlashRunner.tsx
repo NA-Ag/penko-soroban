@@ -1,3 +1,4 @@
+import { StepFlash } from './StepFlash';
 import React, { useEffect, useState } from 'react';
 import { playBeep } from '../core/sound';
 import { useApp } from '../AppContext';
@@ -7,10 +8,12 @@ import { useApp } from '../AppContext';
 export const FlashRunner: React.FC<{ numbers: readonly number[]; ms: number; beep?: boolean; onComplete: () => void }> = ({
   numbers, ms, beep = false, onComplete,
 }) => {
-  const { t } = useApp();
+  const { t, settings } = useApp();
+  const manual = settings.stepFlash || settings.pace === 'manual';
   const [shown, setShown] = useState<number | 'ready' | null>('ready');
 
   useEffect(() => {
+    if (manual) return;
     const timers: number[] = [];
     const on = Math.round(ms * 0.8);
     let at = 1200; // "Get ready"
@@ -22,8 +25,9 @@ export const FlashRunner: React.FC<{ numbers: readonly number[]; ms: number; bee
     });
     timers.push(window.setTimeout(onComplete, at));
     return () => timers.forEach(clearTimeout);
-  }, [numbers, ms, beep]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [numbers, ms, beep, manual]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (manual) return <StepFlash numbers={numbers} onComplete={onComplete} />;
   return (
     <div className="flex items-center justify-center h-48 sm:h-64 rounded-2xl border border-line bg-surface shadow-card" aria-live="off">
       {shown === 'ready'

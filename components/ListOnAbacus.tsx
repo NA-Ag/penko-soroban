@@ -1,3 +1,4 @@
+import { Walkthrough } from './Walkthrough';
 import React, { useEffect, useMemo, useState } from 'react';
 import { emptyBoard, fromNumber, planOperation, type Board } from '../core/abacus';
 import type { ListProblem } from '../core/problems';
@@ -71,6 +72,8 @@ export const ListOnAbacus: React.FC<{
       ) : prompt && term === 0 && board.every(v => v === 0) ? <Bubble>{prompt}</Bubble> : null}
       {!finished && (
         <Toolbar>
+          <Walkthrough key={term} start={total} terms={[problem.terms[term]]} rods={rods}
+            onOpen={() => setSlips(s => s + 1)} />
           <ToolButton onClick={() => { setShowHint(true); setSlips(s => s + 1); }} disabled={showHint || state.status !== 'on-track'}>
             {t.common.hint}
           </ToolButton>

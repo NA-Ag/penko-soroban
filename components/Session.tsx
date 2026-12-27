@@ -11,18 +11,19 @@ export const formatTime = (ms: number) => {
 };
 
 // End of a practice session: how it went this time. Nothing is saved or compared.
-export const SessionResult: React.FC<{ correct: number; total: number; ms: number; onAgain: () => void; onBack: () => void }> = ({
-  correct, total, ms, onAgain, onBack,
+export const SessionResult: React.FC<{ correct: number; total: number; ms: number; beads?: boolean; onReview?: () => void; onAgain: () => void; onBack: () => void }> = ({
+  correct, total, ms, beads, onReview, onAgain, onBack,
 }) => {
-  const { t } = useApp();
+  const { t, settings } = useApp();
   return (
     <Card className="p-6 text-center">
       <Penko size={88} pose={correct === total ? 'jump' : 'talk'} className="mx-auto mb-3" />
       <h2 className="font-display text-2xl font-extrabold mb-1">{t.practice.resultTitle}</h2>
-      <p className="text-4xl font-extrabold tabular my-3">{fill(t.practice.score, { correct, total })}</p>
-      <p className="text-muted">{fill(t.practice.time, { time: formatTime(ms) })}</p>
-      <div className="flex flex-col sm:flex-row gap-2 justify-center mt-6">
-        <Button onClick={onAgain}><RotateCcw size={16} aria-hidden="true" />{t.common.again}</Button>
+      <p className="text-2xl sm:text-3xl font-extrabold tabular my-3">{fill(beads ? t.coach.independent : t.practice.score, { correct, total })}</p>
+      {settings.practiceTime && <p className="text-muted">{fill(t.practice.time, { time: formatTime(ms) })}</p>}
+      <div className="flex flex-col sm:flex-row flex-wrap gap-2 justify-center mt-6">
+        {onReview && <Button onClick={onReview}>{t.coach.review}</Button>}
+        <Button variant={onReview ? 'quiet' : 'primary'} onClick={onAgain}><RotateCcw size={16} aria-hidden="true" />{t.common.again}</Button>
         <Button variant="quiet" onClick={onBack}>{t.nav.back}</Button>
       </div>
     </Card>
@@ -32,20 +33,32 @@ export const SessionResult: React.FC<{ correct: number; total: number; ms: numbe
 // Runs a list of items one after another, timing the whole session
 export const useSession = () => {
   const [round, setRound] = useState(0);
-  const [index, setIndex] = useState(0);
+  // Review reuses the original questions. Only a fresh round regenerates them.
+  const [queue, setQueue] = useState<number[] | null>(null);
+  const [missed, setMissed] = useState<number[]>([]);
+  const [position, setPosition] = useState(0);
   const [correct, setCorrect] = useState(0);
   const [ended, setEnded] = useState<number | null>(null);
   const startedAt = useRef(performance.now());
+  const index = queue?.[position] ?? position;
+  const begin = (items: number[] | null) => {
+    setQueue(items);
+    setPosition(0);
+    setCorrect(0);
+    setEnded(null);
+    setMissed([]);
+    startedAt.current = performance.now();
+  };
   return {
-    round, index, correct, ms: ended ?? 0, done: ended !== null,
+    round, index, position, correct, ms: ended ?? 0, done: ended !== null,
+    total: (count: number) => queue?.length ?? count,
+    review: missed.length ? () => begin(missed) : undefined,
     answer: (right: boolean, total: number) => {
       if (right) setCorrect(c => c + 1);
-      if (index + 1 >= total) setEnded(performance.now() - startedAt.current);
-      else setIndex(i => i + 1);
+      else setMissed(items => [...items, index]);
+      if (position + 1 >= (queue?.length ?? total)) setEnded(performance.now() - startedAt.current);
+      else setPosition(i => i + 1);
     },
-    restart: () => {
-      setRound(r => r + 1); setIndex(0); setCorrect(0); setEnded(null);
-      startedAt.current = performance.now();
-    },
+    restart: () => { setRound(r => r + 1); begin(null); },
   };
 };

@@ -32,9 +32,23 @@ export function Choice<T extends string | number>({ label, value, options, onCha
 }) {
   return (
     <div role="radiogroup" aria-label={label} className="inline-flex flex-wrap gap-1 p-1 rounded-xl bg-sunken">
-      {options.map(o => (
-        <button key={String(o.value)} role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
-          className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors ${o.value === value ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'}`}>
+      {options.map((o, i) => (
+        <button key={String(o.value)} role="radio" aria-checked={o.value === value}
+          tabIndex={o.value === value ? 0 : -1}
+          onKeyDown={event => {
+            const n = options.length;
+            const targets: Record<string, number> = {
+              ArrowUp: (i + n - 1) % n, ArrowLeft: (i + n - 1) % n,
+              ArrowDown: (i + 1) % n, ArrowRight: (i + 1) % n, Home: 0, End: n - 1,
+            };
+            const next = targets[event.key];
+            if (typeof next !== 'number') return;
+            event.preventDefault();
+            (event.currentTarget.parentElement!.children[next] as HTMLButtonElement).focus();
+            onChange(options[next].value);
+          }}
+          onClick={() => onChange(o.value)}
+          className={`px-3 py-1.5 rounded-lg text-sm font-semibold transition-colors ${o.value === value ? 'bg-surface text-ink shadow-sm ring-2 ring-inset ring-shu underline underline-offset-4' : 'text-muted hover:text-ink'}`}>
           {o.label}
         </button>
       ))}
@@ -42,12 +56,12 @@ export function Choice<T extends string | number>({ label, value, options, onCha
   );
 }
 
-export const Toggle: React.FC<{ label: string; checked: boolean; onChange: (on: boolean) => void }> = ({ label, checked, onChange }) => (
+export const Toggle: React.FC<{ label: string; checked: boolean; disabled?: boolean; onChange: (on: boolean) => void }> = ({ label, checked, disabled, onChange }) => (
   <label className="flex items-center justify-between gap-4 py-3 cursor-pointer">
     <span>{label}</span>
-    <input type="checkbox" role="switch" checked={checked} onChange={e => onChange(e.target.checked)} className="sr-only peer" />
-    <span aria-hidden="true" className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-shu ${checked ? 'bg-shu' : 'bg-line'}`}>
-      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5' : 'translate-x-0.5'}`} />
+    <input type="checkbox" role="switch" disabled={disabled} checked={checked} onChange={e => onChange(e.target.checked)} className="sr-only peer" />
+    <span aria-hidden="true" className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-shu peer-focus-visible:outline-offset-2 peer-disabled:opacity-70 ${checked ? 'bg-shu' : 'bg-line'}`}>
+      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-shu-ink shadow transition-transform ${checked ? 'translate-x-5' : 'translate-x-0.5'}`} />
     </span>
   </label>
 );

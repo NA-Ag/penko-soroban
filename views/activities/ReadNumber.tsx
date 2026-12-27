@@ -1,3 +1,4 @@
+import { useAdvance } from '../../components/useAdvance';
 import React, { useMemo, useState } from 'react';
 import type { Activity } from '../../core/lessons';
 import { fromNumber } from '../../core/abacus';
@@ -25,11 +26,14 @@ const ReadNumber: React.FC<ActivityProps<Read>> = ({ activity, onDone }) => {
     else setIndex(i => i + 1);
   };
 
+  const board = fromNumber(values[index], activity.rods);
+  const [guess, setGuess] = useState(0);
+  const manual = useAdvance(feedback === 'good', next, AFTER_CORRECT_MS);
   const submit = (answer: number) => {
     if (answer === values[index]) {
       setFeedback('good');
-      window.setTimeout(next, AFTER_CORRECT_MS);
     } else {
+      setGuess(answer);
       setFeedback('bad');
       setSlips(s => s + 1);
     }
@@ -41,8 +45,22 @@ const ReadNumber: React.FC<ActivityProps<Read>> = ({ activity, onDone }) => {
       <Bubble tone={feedback ?? 'plain'} pose={feedback === 'good' ? 'jump' : 'talk'}>
         {feedback === 'good' ? t.common.correct : feedback === 'bad' ? fill(t.common.wrong, { answer: values[index] }) : t.activity.read}
       </Bubble>
-      <Abacus board={fromNumber(values[index], activity.rods)} readOnly />
-      {feedback === 'bad' ? <ContinueButton onClick={next} /> : <AnswerInput key={index} onSubmit={submit} disabled={feedback === 'good'} />}
+      {feedback === 'bad' && (
+        <div className="flex justify-center flex-wrap gap-2">
+          {board.map((digit, rod) => {
+            const power = board.length - rod - 1;
+            const different = Math.floor(guess / 10 ** power) % 10 !== digit;
+            return (
+              <div key={rod} className={`rounded-xl p-3 text-center bg-surface border ${different ? 'border-shu' : 'border-line'}`}>
+                <p className="text-muted text-sm">{t.places[power]}</p>
+                <strong>{digit >= 5 ? 5 : 0} + {digit % 5} = {digit}</strong>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <Abacus board={board} readOnly showValues={feedback === 'bad'} />
+      {manual || feedback === 'bad' ? <ContinueButton onClick={next} /> : <AnswerInput key={index} onSubmit={submit} disabled={feedback === 'good'} />}
     </div>
   );
 };

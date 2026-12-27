@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyMove, emptyBoard, fromNumber, planOperation, type Board, type Technique } from '../core/abacus';
 import { divProblem, flashNumbers, listProblem, mulProblem, seededRandom, type ListSpec } from '../core/problems';
 import { createTracker, movesToSet, track } from '../core/tracker';
+import { drillProblem, lengths, specFor, TECHNIQUES } from '../core/drills';
 
 const techniquesOf = (spec: ListSpec, terms: { op: '+' | '-'; value: number }[], rods: number) => {
   let board = emptyBoard(rods);
@@ -138,4 +139,40 @@ describe('tracker hints never go back and forth', () => {
       }
     }
   }, 60000);
+});
+
+describe('practice menu', () => {
+  for (const technique of Object.keys(TECHNIQUES) as (keyof typeof TECHNIQUES)[]) {
+    for (const ops of ['+', '-', '+-'] as const) {
+      it(`${technique} ${ops} generates all offered lengths and sizes`, () => {
+        const random = seededRandom(67);
+        for (const digits of [1, 2, 3, 4]) {
+          const setup = { technique, ops, digits, count: 5, terms: 2 };
+          for (const terms of lengths(setup)) {
+            const spec = specFor({ ...setup, terms });
+            for (let i = 0; i < 10; i++) {
+              const p = drillProblem({ ...setup, terms }, random);
+              expect(p.terms.every((term, j) => term.value !== p.terms[j - 1]?.value)).toBe(true);
+              expect(p.terms.every((term, j) => String(term.value).length === digits + Number(!j && ops === '-'))).toBe(true);
+              expect(p.terms).toHaveLength(terms);
+              expect(p.totals.every(n => n >= 0)).toBe(true);
+              const used = techniquesOf(spec, p.terms, 8);
+              for (const t of used) expect(spec.allow).toContain(t);
+              if (spec.require) expect(spec.require.some(t => used.has(t))).toBe(true);
+            }
+          }
+        }
+      });
+    }
+  }
+});
+
+it('still teaches big friends when the random source repeats itself', () => {
+  for (const ops of ['+', '-'] as const) {
+    const setup = { technique: 'ten' as const, ops, digits: 3, terms: 10, count: 5 };
+    const problem = drillProblem(setup, () => 0);
+    const used = techniquesOf(specFor(setup), problem.terms, 5);
+    expect(used.has('ten')).toBe(true);
+    expect(used.has('ten-five')).toBe(false);
+  }
 });

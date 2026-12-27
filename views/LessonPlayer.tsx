@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { routeHref, useApp } from '../AppContext';
-import { findLesson, LESSONS, type Activity } from '../core/lessons';
+import { findLesson, LESSONS, lessonsIn, type Activity } from '../core/lessons';
 import { useProgress } from '../core/progress';
 import { UNITS } from '../core/course';
 import { fill } from '../i18n';
 import { Penko } from '../components/Penko';
-import { Seal } from '../components/Seal';
+import { UnitStamps } from '../components/UnitStamps';
 import { Card, Page, buttonClass } from '../components/ui';
 import Say from './activities/Say';
 import SetNumber from './activities/SetNumber';
@@ -37,7 +37,7 @@ const renderActivity = (props: ActivityProps<Activity>) => {
 
 const LessonPlayer: React.FC<{ id: string }> = ({ id }) => {
   const { t } = useApp();
-  const { finishLesson } = useProgress();
+  const { finishLesson, lessonDone } = useProgress();
   const lesson = findLesson(id);
   const [step, setStep] = useState(0);
   const [round, setRound] = useState(0); // bumps on "Do it again" to remount everything
@@ -47,6 +47,9 @@ const LessonPlayer: React.FC<{ id: string }> = ({ id }) => {
   const unitIndex = UNITS.findIndex(u => u.id === lesson.unit);
   const done = step >= lesson.activities.length;
   const next = LESSONS[LESSONS.indexOf(lesson) + 1];
+
+  const unitLessons = lessonsIn(lesson.unit);
+  const completed = unitLessons.filter(l => lessonDone(l.id)).length;
 
   const complete = () => {
     if (step + 1 >= lesson.activities.length) finishLesson(lesson.id);
@@ -65,6 +68,9 @@ const LessonPlayer: React.FC<{ id: string }> = ({ id }) => {
           aria-label={fill(t.lesson.step, { n: Math.min(step + 1, lesson.activities.length), total: lesson.activities.length })}>
           <div className="h-full bg-shu transition-all duration-300" style={{ width: `${(step / lesson.activities.length) * 100}%` }} />
         </div>
+        <span aria-hidden="true" className="text-sm font-bold tabular text-muted">
+          {Math.min(step + 1, lesson.activities.length)} / {lesson.activities.length}
+        </span>
       </div>
 
       <p className="text-sm font-semibold text-shu">{fill(t.course.unit, { n: unitIndex + 1 })} · {t.units[lesson.unit].title}</p>
@@ -72,14 +78,19 @@ const LessonPlayer: React.FC<{ id: string }> = ({ id }) => {
 
       {done ? (
         <Card className="p-6 text-center">
-          <div className="relative w-fit mx-auto mb-4">
-            <Penko size={96} pose="jump" />
-            <span className="absolute -right-6 -top-2 text-shu rotate-12"><Seal kanji="済" filled size={44} /></span>
+          <Penko size={96} pose="jump" className="mx-auto mb-3" />
+          <h2 aria-live="polite" className="font-display text-2xl font-extrabold mb-1">{t.lesson.completeTitle}</h2>
+          <p className="text-muted mb-3">{t.lesson.completeBody}</p>
+          <div className="bg-paper border-y border-line py-3 -mx-6 mb-5">
+            <UnitStamps unit={UNITS[unitIndex]} earned={lesson.id} />
+            <p className="text-sm font-bold mt-1">{fill(t.course.progress, { done: completed, total: unitLessons.length })}</p>
           </div>
-          <h2 className="font-display text-2xl font-extrabold mb-1">{t.lesson.completeTitle}</h2>
-          <p className="text-muted mb-6">{t.lesson.completeBody}</p>
-          <div className="flex flex-col sm:flex-row gap-2 justify-center">
-            {next && <a href={routeHref('lesson', next.id)} className={buttonClass()}>{t.lesson.nextLesson}</a>}
+          <div className="flex flex-col sm:flex-row flex-wrap gap-2 justify-center">
+            {next ? (
+              <a href={routeHref('lesson', next.id)} className={buttonClass()}>{t.lesson.nextLesson}</a>
+            ) : (
+              <a href={routeHref('learn')} className={buttonClass()}>{t.course.title}</a>
+            )}
             <button className={buttonClass('quiet')} onClick={() => { setStep(0); setRound(r => r + 1); }}>{t.lesson.again}</button>
             <a href={routeHref('learn', lesson.unit)} className={buttonClass('quiet')}>{t.lesson.backToUnit}</a>
           </div>

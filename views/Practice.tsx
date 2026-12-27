@@ -1,8 +1,12 @@
+import { useAdvance } from '../components/useAdvance';
+import { Walkthrough } from '../components/Walkthrough';
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, Brain, Calculator, Divide, Grid3x3, Hand, Sparkles, X as Times } from 'lucide-react';
 import { routeHref, useApp } from '../AppContext';
-import type { Technique } from '../core/abacus';
-import { divProblem, listProblem, mulProblem, randomInt, rodsFor, tableQuestion, type ListSpec } from '../core/problems';
+import { drillProblem, lengths, specFor, type DrillSetup } from '../core/drills';
+import { LESSONS } from '../core/lessons';
+import { useProgress } from '../core/progress';
+import { divProblem, mulProblem, randomInt, rodsFor, tableQuestion } from '../core/problems';
 import { fill } from '../i18n';
 import { AnswerInput } from '../components/AnswerInput';
 import { Bubble } from '../components/Bubble';
@@ -11,7 +15,7 @@ import { ListOnAbacus } from '../components/ListOnAbacus';
 import { MulOnAbacus } from '../components/MulOnAbacus';
 import { ProblemList } from '../components/ProblemList';
 import { SessionResult, useSession } from '../components/Session';
-import { Button, Card, Choice, Page, PageTitle, Toggle } from '../components/ui';
+import { Button, buttonClass, Card, Choice, Page, PageTitle, Toggle } from '../components/ui';
 import FreeAbacus from './FreeAbacus';
 
 const BackLink: React.FC<{ to: string; label: string }> = ({ to, label }) => (
@@ -21,16 +25,6 @@ const BackLink: React.FC<{ to: string; label: string }> = ({ to, label }) => (
 );
 
 // ── Setup choices ───────────────────────────────────────────────────────────
-
-type TechniqueChoice = 'direct' | 'five' | 'ten' | 'all';
-const TECHNIQUES: Record<TechniqueChoice, { allow: Technique[]; require?: Technique[] }> = {
-  direct: { allow: ['direct'] },
-  five: { allow: ['direct', 'five'], require: ['five'] },
-  ten: { allow: ['direct', 'five', 'ten'], require: ['ten'] },
-  all: { allow: ['direct', 'five', 'ten', 'ten-five'] },
-};
-
-interface DrillSetup { technique: TechniqueChoice; ops: ListSpec['ops']; digits: number; terms: number; count: number }
 
 const DrillSetupForm: React.FC<{ value: DrillSetup; onChange: (v: DrillSetup) => void; onStart: () => void }> = ({ value, onChange, onStart }) => {
   const { t } = useApp();
@@ -50,7 +44,7 @@ const DrillSetupForm: React.FC<{ value: DrillSetup; onChange: (v: DrillSetup) =>
       {row(t.practice.digits, <Choice label={t.practice.digits} value={value.digits} onChange={digits => onChange({ ...value, digits })}
         options={[1, 2, 3, 4].map(n => ({ value: n, label: String(n) }))} />)}
       {row(t.practice.numbers, <Choice label={t.practice.numbers} value={value.terms} onChange={terms => onChange({ ...value, terms })}
-        options={[2, 3, 5, 8, 10].map(n => ({ value: n, label: String(n) }))} />)}
+        options={lengths(value).map(n => ({ value: n, label: String(n) }))} />)}
       {row(t.practice.problems, <Choice label={t.practice.problems} value={value.count} onChange={count => onChange({ ...value, count })}
         options={[5, 10, 20].map(n => ({ value: n, label: String(n) }))} />)}
       <Button onClick={onStart} className="w-full sm:w-auto">{t.common.start}</Button>
@@ -58,31 +52,52 @@ const DrillSetupForm: React.FC<{ value: DrillSetup; onChange: (v: DrillSetup) =>
   );
 };
 
-const specFor = (setup: DrillSetup): ListSpec => ({
-  digits: setup.digits, terms: setup.terms, ops: setup.ops, ...TECHNIQUES[setup.technique],
-});
-
 // ── Abacus and mental drills ────────────────────────────────────────────────
 
-const Drill: React.FC<{ mental: boolean }> = ({ mental }) => {
+// Preserve instant feedback for timed quick-fire drills at the default pace.
+function usePracticeFeedback(session: ReturnType<typeof useSession>, count: number, delay: number) {
+  const { settings, t } = useApp();
+  const [result, setResult] = useState<boolean | null>(null);
+  const next = () => {
+    if (result === null) return;
+    session.answer(result, count);
+    setResult(null);
+  };
+  const manual = useAdvance(result !== null, next, delay);
+  const finish = (slips: number) => {
+    if (!delay && settings.pace === 'auto') session.answer(slips === 0, count);
+    else setResult(slips === 0);
+  };
+  const feedback = result !== null && (
+    <div className="mt-3 space-y-2">
+      {!delay && <Bubble tone="good" pose="jump">{t.common.correct}</Bubble>}
+      {manual && <Button autoFocus onClick={next}>{t.common.next}</Button>}
+    </div>
+  );
+  return { finish, feedback, pending: result !== null };
+}
+
+const Drill: React.FC<{ mental: boolean; challenge?: boolean }> = ({ mental, challenge = false }) => {
   const { t, navigate } = useApp();
   const [setup, setSetup] = useState<DrillSetup>({ technique: 'all', ops: '+-', digits: 1, terms: 3, count: 10 });
-  const [running, setRunning] = useState(false);
+  const [running, setRunning] = useState(challenge);
   const session = useSession();
+  const paced = usePracticeFeedback(session, setup.count, mental ? 0 : 500);
   const spec = specFor(setup);
   const rods = Math.max(3, rodsFor(spec));
-  const problems = useMemo(() => running ? Array.from({ length: setup.count }, () => listProblem({ ...spec, rods })) : [],
+  const problems = useMemo(() => running ? Array.from({ length: setup.count }, () => drillProblem(setup)) : [],
     [running, session.round]); // eslint-disable-line react-hooks/exhaustive-deps
   const [feedback, setFeedback] = useState<{ answer: number } | null>(null);
-  const key = `${mental ? 'mental' : 'abacus'}:${setup.technique}:${setup.ops}:${setup.digits}:${setup.terms}:${setup.count}`;
-
   const title = mental ? t.practice.mentalTitle : t.practice.drillTitle;
   if (!running) {
     return (
       <Page className="max-w-2xl">
         <BackLink to="practice" label={t.practice.title} />
         <PageTitle>{title}</PageTitle>
-        <DrillSetupForm value={setup} onChange={setSetup} onStart={() => { setRunning(true); session.restart(); }} />
+        <DrillSetupForm value={setup} onChange={next => {
+          const sizes = lengths(next);
+          setSetup({ ...next, terms: Math.min(next.terms, sizes[sizes.length - 1]) });
+        }} onStart={() => { setRunning(true); session.restart(); }} />
       </Page>
     );
   }
@@ -91,24 +106,26 @@ const Drill: React.FC<{ mental: boolean }> = ({ mental }) => {
   return (
     <Page className="max-w-3xl">
       <BackLink to="practice" label={t.practice.title} />
-      <PageTitle kicker={fill(t.activity.problem, { n: Math.min(session.index + 1, setup.count), total: setup.count })}>{title}</PageTitle>
+      <PageTitle kicker={fill(t.activity.problem, { n: Math.min(session.position + 1, setup.count), total: session.total(setup.count) })}>{title}</PageTitle>
       {session.done ? (
-        <SessionResult correct={session.correct} total={setup.count} ms={session.ms} 
+        <SessionResult beads={!mental} correct={session.correct} total={session.total(setup.count)} ms={session.ms} onReview={session.review} 
           onAgain={() => session.restart()} onBack={() => setRunning(false)} />
       ) : mental ? (
         <div className="space-y-5">
           {feedback && <Bubble tone="bad">{fill(t.common.wrong, { answer: feedback.answer })}</Bubble>}
           <div className="flex justify-center"><ProblemList terms={problem.terms} /></div>
+          {feedback && <Walkthrough terms={problem.terms} rods={rods} />}
           {feedback
             ? <Button onClick={() => { setFeedback(null); session.answer(false, setup.count); }} autoFocus>{t.common.next}</Button>
-            : <AnswerInput key={`${session.round}-${session.index}`} onSubmit={n => {
-              if (n === problem.answer) session.answer(true, setup.count); else setFeedback({ answer: problem.answer });
+            : <AnswerInput disabled={paced.pending} key={`${session.round}-${session.index}`} onSubmit={n => {
+              if (n === problem.answer) paced.finish(0); else setFeedback({ answer: problem.answer });
             }} />}
         </div>
       ) : (
         <ListOnAbacus key={`${session.round}-${session.index}`} problem={problem} rods={rods}
-          onFinish={slips => { window.setTimeout(() => session.answer(slips === 0, setup.count), 500); }} />
+          onFinish={paced.finish} />
       )}
+      {paced.feedback}
       {!session.done && <Button variant="quiet" className="mt-6" onClick={() => navigate('practice')}>{t.common.close}</Button>}
     </Page>
   );
@@ -128,6 +145,7 @@ const MulDivPractice: React.FC<{ kind: 'mul' | 'div' }> = ({ kind }) => {
   const [running, setRunning] = useState(false);
   const session = useSession();
   const count = 5;
+  const paced = usePracticeFeedback(session, count, kind === 'mul' ? 900 : 1200);
   const problems = useMemo(() => !running ? [] : Array.from({ length: count }, () => {
     const [x, y] = sizes[size];
     if (kind === 'mul') { const p = mulProblem(x, y); return [p.a, p.b] as const; }
@@ -157,17 +175,18 @@ const MulDivPractice: React.FC<{ kind: 'mul' | 'div' }> = ({ kind }) => {
   return (
     <Page className="max-w-3xl">
       <BackLink to="practice" label={t.practice.title} />
-      <PageTitle kicker={fill(t.activity.problem, { n: Math.min(session.index + 1, count), total: count })}>{title}</PageTitle>
+      <PageTitle kicker={fill(t.activity.problem, { n: Math.min(session.position + 1, count), total: session.total(count) })}>{title}</PageTitle>
       {session.done ? (
-        <SessionResult correct={session.correct} total={count} ms={session.ms}
+        <SessionResult beads correct={session.correct} total={session.total(count)} ms={session.ms} onReview={session.review}
           onAgain={() => session.restart()} onBack={() => setRunning(false)} />
       ) : kind === 'mul' ? (
         <MulOnAbacus key={`${session.round}-${session.index}`} a={x} b={y} guided={false}
-          onFinish={slips => { window.setTimeout(() => session.answer(slips === 0, count), 900); }} />
+          onFinish={paced.finish} />
       ) : (
         <DivOnAbacus key={`${session.round}-${session.index}`} dividend={x} divisor={y} guided={false}
-          onFinish={slips => { window.setTimeout(() => session.answer(slips === 0, count), 1200); }} />
+          onFinish={paced.finish} />
       )}
+      {paced.feedback}
     </Page>
   );
 };
@@ -178,6 +197,7 @@ const QuickFire: React.FC<{ kind: 'tables' | 'friends' }> = ({ kind }) => {
   const { t } = useApp();
   const session = useSession();
   const count = 20;
+  const paced = usePracticeFeedback(session, count, 0);
   const questions = useMemo(() => Array.from({ length: count }, () => {
     if (kind === 'tables') { const q = tableQuestion(); return { text: `${q.a} × ${q.b}`, prompt: fill(t.activity.quizTable, q), answer: q.answer }; }
     const total = Math.random() < 0.5 ? 5 : 10;
@@ -191,9 +211,9 @@ const QuickFire: React.FC<{ kind: 'tables' | 'friends' }> = ({ kind }) => {
   return (
     <Page className="max-w-xl">
       <BackLink to="practice" label={t.practice.title} />
-      <PageTitle kicker={!session.done && fill(t.activity.problem, { n: session.index + 1, total: count })}>{title}</PageTitle>
+      <PageTitle kicker={!session.done && fill(t.activity.problem, { n: session.position + 1, total: session.total(count) })}>{title}</PageTitle>
       {session.done ? (
-        <SessionResult correct={session.correct} total={count} ms={session.ms} onAgain={session.restart} onBack={() => history.back()} />
+        <SessionResult correct={session.correct} total={session.total(count)} ms={session.ms} onReview={session.review} onAgain={session.restart} onBack={() => { window.location.hash = routeHref('practice'); }} />
       ) : (
         <div className="space-y-5">
           <p className="text-center font-extrabold text-6xl tabular py-6" aria-hidden="true">{q.text}</p>
@@ -201,11 +221,12 @@ const QuickFire: React.FC<{ kind: 'tables' | 'friends' }> = ({ kind }) => {
           {wrong !== null && <Bubble tone="bad">{fill(t.common.wrong, { answer: q.answer })}</Bubble>}
           {wrong !== null
             ? <Button onClick={() => { setWrong(null); session.answer(false, count); }} autoFocus>{t.common.next}</Button>
-            : <AnswerInput key={`${session.round}-${session.index}`} onSubmit={n => {
-              if (n === q.answer) session.answer(true, count); else setWrong(n);
+            : <AnswerInput disabled={paced.pending} key={`${session.round}-${session.index}`} onSubmit={n => {
+              if (n === q.answer) paced.finish(0); else setWrong(n);
             }} />}
         </div>
       )}
+      {paced.feedback}
     </Page>
   );
 };
@@ -214,6 +235,9 @@ const QuickFire: React.FC<{ kind: 'tables' | 'friends' }> = ({ kind }) => {
 
 const PracticeHome: React.FC = () => {
   const { t } = useApp();
+  const { progress } = useProgress();
+  const latest = [...progress.lessons].reverse().map(id => LESSONS.find(l => l.id === id)).find(Boolean);
+  const lesson = latest ?? LESSONS[0];
   const items = [
     { to: 'drill', icon: Hand, title: t.practice.drillTitle, blurb: t.practice.drillBlurb },
     { to: 'mental', icon: Brain, title: t.practice.mentalTitle, blurb: t.practice.mentalBlurb },
@@ -227,6 +251,18 @@ const PracticeHome: React.FC = () => {
     <Page>
       <PageTitle>{t.practice.title}</PageTitle>
       <p className="text-muted mb-6 max-w-2xl">{t.practice.intro}</p>
+      <div className="mb-6">
+        <Bubble>
+          <strong>{t.coach.invite}</strong>
+          {latest && <p className="text-sm text-muted mt-2">{t.coach.revisit}</p>}
+          <div className="mt-2 flex flex-wrap gap-2">
+            <a className={buttonClass()} href={routeHref('lesson', lesson.id)}>
+              {latest ? t.lessons[lesson.id as keyof typeof t.lessons].title : t.home.start}
+            </a>
+            <a className={buttonClass('quiet')} href={routeHref('practice', 'challenge')}>{t.coach.challenge}</a>
+          </div>
+        </Bubble>
+      </div>
       <div className="grid sm:grid-cols-2 gap-3">
         {items.map(({ to, icon: Icon, title, blurb }) => (
           <a key={to} href={routeHref('practice', to)} className="flex items-start gap-4 p-4 rounded-2xl border border-line bg-surface shadow-card hover:border-shu/50 transition-colors">
@@ -244,6 +280,7 @@ const PracticeHome: React.FC = () => {
 
 const Practice: React.FC<{ sub?: string }> = ({ sub }) => {
   switch (sub) {
+    case 'challenge': return <Drill mental={false} challenge />;
     case 'drill': return <Drill mental={false} />;
     case 'mental': return <Drill mental />;
     case 'mul': return <MulDivPractice kind="mul" />;

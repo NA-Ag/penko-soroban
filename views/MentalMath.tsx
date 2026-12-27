@@ -1,3 +1,4 @@
+import { useAdvance } from '../components/useAdvance';
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, Brain, Eye, Zap } from 'lucide-react';
 import { routeHref, useApp } from '../AppContext';
@@ -36,7 +37,7 @@ const PRESETS: FlashSetup[] = [
 const SPEEDS = [2000, 1500, 1000, 800, 600, 400, 300];
 
 const FlashAnzan: React.FC = () => {
-  const { t } = useApp();
+  const { t, settings } = useApp();
   const [setup, setSetup] = useState<FlashSetup>(PRESETS[0]);
   const [beep, setBeep] = useState(true);
   const [running, setRunning] = useState(false);
@@ -58,7 +59,7 @@ const FlashAnzan: React.FC = () => {
           <Field label={t.mental.presets}>
             <div className="flex flex-wrap gap-2">
               {PRESETS.map((p, i) => (
-                <button key={i} onClick={() => setSetup(p)}
+                <button key={i} aria-pressed={JSON.stringify(p) === JSON.stringify(setup)} onClick={() => setSetup(p)}
                   className={`px-3 py-1.5 rounded-lg border text-sm font-semibold ${JSON.stringify(p) === JSON.stringify(setup) ? 'border-shu text-shu bg-shu/10' : 'border-line hover:bg-sunken'}`}>
                   {t.mental.presetNames[i]}
                 </button>
@@ -71,13 +72,13 @@ const FlashAnzan: React.FC = () => {
           <Field label={t.mental.numbers}>
             <Choice label={t.mental.numbers} value={setup.numbers} onChange={numbers => setSetup({ ...setup, numbers })} options={[3, 5, 7, 10, 15].map(n => ({ value: n, label: String(n) }))} />
           </Field>
-          <Field label={t.mental.speed}>
+          {settings.stepFlash || settings.pace === 'manual' ? <p className="font-bold">{t.access.flash}</p> : <Field label={t.mental.speed}>
             <Choice label={t.mental.speed} value={setup.ms} onChange={ms => setSetup({ ...setup, ms })} options={SPEEDS.map(ms => ({ value: ms, label: String(ms / 1000) }))} />
-          </Field>
+          </Field>}
           <Field label={t.mental.rounds}>
             <Choice label={t.mental.rounds} value={setup.rounds} onChange={rounds => setSetup({ ...setup, rounds })} options={[1, 3, 5, 10].map(n => ({ value: n, label: String(n) }))} />
           </Field>
-          <Toggle label={t.mental.beep} checked={beep} onChange={setBeep} />
+          {!settings.stepFlash && settings.pace !== 'manual' && <Toggle label={t.mental.beep} checked={beep} onChange={setBeep} />}
           <Button onClick={start}>{t.common.start}</Button>
         </Card>
       </Page>
@@ -96,10 +97,10 @@ const FlashAnzan: React.FC = () => {
   return (
     <Page className="max-w-2xl">
       <BackLink />
-      <PageTitle kicker={!session.done && fill(t.activity.flashRound, { n: session.index + 1, total: setup.rounds })}>{t.mental.flashTitle}</PageTitle>
+      <PageTitle kicker={!session.done && fill(t.activity.flashRound, { n: session.position + 1, total: session.total(setup.rounds) })}>{t.mental.flashTitle}</PageTitle>
       {session.done ? (
         <div className="space-y-4">
-          <SessionResult correct={session.correct} total={setup.rounds} ms={session.ms}
+          <SessionResult correct={session.correct} total={session.total(setup.rounds)} ms={session.ms} onReview={session.review}
             onAgain={start} onBack={() => setRunning(false)} />
         </div>
       ) : (
@@ -124,7 +125,7 @@ const FlashAnzan: React.FC = () => {
 // ── Picture the soroban ─────────────────────────────────────────────────────
 
 const PictureGame: React.FC = () => {
-  const { t } = useApp();
+  const { t, settings } = useApp();
   const [digits, setDigits] = useState(2);
   const [ms, setMs] = useState(1000);
   const [running, setRunning] = useState(false);
@@ -135,7 +136,8 @@ const PictureGame: React.FC = () => {
   const values = useMemo(() => Array.from({ length: count }, () => randomWithDigits(Math.random, digits)), [session.round, digits]);
   const value = values[session.index];
 
-  const show = () => { setPhase('show'); window.setTimeout(() => setPhase('answer'), ms); };
+  const show = () => setPhase('show');
+  const wait = useAdvance(phase === 'show', () => setPhase('answer'), ms);
 
   if (!running) {
     return (
@@ -147,9 +149,9 @@ const PictureGame: React.FC = () => {
           <Field label={t.mental.digits}>
             <Choice label={t.mental.digits} value={digits} onChange={setDigits} options={[1, 2, 3, 4, 5].map(n => ({ value: n, label: String(n) }))} />
           </Field>
-          <Field label={t.mental.speed}>
+          {settings.pace === 'manual' ? <p>{t.access.manual}</p> : <Field label={t.mental.speed}>
             <Choice label={t.mental.speed} value={ms} onChange={setMs} options={[2000, 1000, 500, 300].map(v => ({ value: v, label: String(v / 1000) }))} />
-          </Field>
+          </Field>}
           <Button onClick={() => { setRunning(true); setPhase('ready'); session.restart(); }}>{t.common.start}</Button>
         </Card>
       </Page>
@@ -159,15 +161,16 @@ const PictureGame: React.FC = () => {
   return (
     <Page className="max-w-2xl">
       <BackLink />
-      <PageTitle kicker={!session.done && fill(t.activity.problem, { n: session.index + 1, total: count })}>{t.mental.pictureTitle}</PageTitle>
+      <PageTitle kicker={!session.done && fill(t.activity.problem, { n: session.position + 1, total: session.total(count) })}>{t.mental.pictureTitle}</PageTitle>
       {session.done ? (
-        <SessionResult correct={session.correct} total={count} ms={session.ms}
+        <SessionResult correct={session.correct} total={session.total(count)} ms={session.ms} onReview={session.review}
           onAgain={() => { setPhase('ready'); session.restart(); }} onBack={() => setRunning(false)} />
       ) : (
         <div className="space-y-5">
           <div className={phase === 'show' || (phase === 'feedback' && !lastRight) ? '' : 'invisible'}>
             <Abacus board={fromNumber(value, digits + 1)} readOnly />
           </div>
+          {wait && <Button onClick={() => setPhase('answer')} autoFocus>{t.common.continue}</Button>}
           {phase === 'ready' && <Button autoFocus onClick={show}>{t.activity.beadFlashShow}</Button>}
           {phase === 'answer' && <AnswerInput onSubmit={n => {
             setLastRight(n === value);

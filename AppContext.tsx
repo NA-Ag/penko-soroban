@@ -11,10 +11,18 @@ export interface Settings {
   language: Language | null; // null: follow the browser
   showRodValues: boolean;
   sound: boolean;
+  contrast: boolean;
+  pace: 'auto' | 'slow' | 'manual';
+  stepFlash: boolean;
+  practiceTime: boolean;
+  beadControls: boolean;
+  focusAnswers: boolean;
 }
 
 const SETTINGS_KEY = 'penko-soroban/settings';
-const DEFAULT_SETTINGS: Settings = { theme: 'system', language: null, showRodValues: true, sound: true };
+const DEFAULT_SETTINGS: Settings = { theme: 'system', language: null, showRodValues: true, sound: true,
+  contrast: false, pace: 'auto', stepFlash: false, practiceTime: true, beadControls: false, focusAnswers: true,
+};
 
 // Screens are addressed by the URL hash (#/learn, #/practice/free, ...) so the back button
 // and links work, and each screen can be bookmarked
@@ -77,6 +85,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => { setSoundEnabled(settings.sound); }, [settings.sound]);
 
+  useEffect(() => { document.documentElement.classList.toggle('contrast', settings.contrast); }, [settings.contrast]);
   const dark = settings.theme === 'dark' || (settings.theme === 'system' && systemDark);
   useEffect(() => { document.documentElement.classList.toggle('dark', dark); }, [dark]);
 

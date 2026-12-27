@@ -5,6 +5,7 @@ import { emptyBoard, type Board } from '../core/abacus';
 import { EXAMS, gradeExam, makePaper, PER_SECTION, type ExamDef, type ExamQuestion, type ExamScore, type Grade } from '../core/exams';
 import { useProgress } from '../core/progress';
 import { fill, type Strings } from '../i18n';
+import { Walkthrough } from '../components/Walkthrough';
 import { Abacus } from '../components/Abacus';
 import { AnswerInput } from '../components/AnswerInput';
 import { Bubble } from '../components/Bubble';
@@ -27,8 +28,8 @@ export const Certificate: React.FC<{ exam: ExamDef; score?: number }> = ({ exam,
       <p className="font-display text-4xl font-extrabold my-2">{gradeName(t, exam.grade)}</p>
       {score !== undefined && <p className="text-sm text-muted tabular">{score}%</p>}
       <div className="flex items-end justify-center gap-4 mt-5">
-        <Penko size={64} />
-        <span className="text-shu -rotate-6"><Seal kanji="合格" filled size={64} className="!text-[22px] tracking-tighter" /></span>
+        <Penko size={64} pose={score === undefined ? 'idle' : 'jump'} />
+        <span className={score === undefined ? 'text-shu -rotate-6' : 'text-shu earned-stamp'}><Seal kanji="合格" filled size={64} className="!text-[22px] tracking-tighter" /></span>
       </div>
     </div>
   );
@@ -82,13 +83,52 @@ const Question: React.FC<{ q: ExamQuestion; section: Section; onAnswer: (n: numb
   );
 };
 
-const ExamRunner: React.FC<{ exam: ExamDef }> = ({ exam }) => {
+// Only the current paper is used. Retrying is untimed and never changes a grade.
+const PaperReview = ({ items }: { items: { section: Section; question: ExamQuestion }[] }) => {
   const { t } = useApp();
+  const [index, setIndex] = useState<number | null>(null);
+  const [answer, setAnswer] = useState<number | null>(null);
+  if (index === null) return <Button variant="quiet" onClick={() => setIndex(0)}>{t.coach.review} ({items.length})</Button>;
+  const { section, question } = items[index];
+  const close = () => { setIndex(null); setAnswer(null); };
+  const terms = question.kind === 'list' ? question.problem.terms
+    : question.kind === 'flash' ? question.numbers.map(value => ({ op: '+' as const, value })) : null;
+  return (
+    <Card className="p-4 space-y-4">
+      <div className="flex flex-wrap gap-2 items-center justify-between">
+        <strong>{t.exams.sections[section]} · {index + 1} / {items.length}</strong>
+        <Button variant="quiet" onClick={close}>{t.common.close}</Button>
+      </div>
+      {answer === null ?
+        <Question key={index} q={question} section={section} onAnswer={setAnswer} /> :
+        <>
+          <Bubble tone={answer === question.answer ? 'good' : 'plain'}>
+            {answer === question.answer ? t.common.correct : fill(t.common.wrong, { answer: question.answer })}
+            <strong className="block break-words">
+              {terms ? terms.map((term, i) => (i ? term.op + ' ' : '') + term.value).join(' ')
+                : question.kind === 'mul' ? `${question.a} × ${question.b}`
+                : question.kind === 'div' ? `${question.dividend} ÷ ${question.divisor}` : ''} = {question.answer}
+            </strong>
+          </Bubble>
+          <div className="flex flex-wrap gap-2">
+            {terms && <Walkthrough terms={terms} rods={Math.max(3, String(terms.reduce((sum, term) => sum + term.value, 0)).length)} />}
+            <Button autoFocus onClick={() => { setAnswer(null); setIndex(index + 1 === items.length ? null : index + 1); }}>
+              {index + 1 === items.length ? t.common.done : t.common.next}
+            </Button>
+          </div>
+        </>}
+    </Card>
+  );
+};
+
+const ExamRunner: React.FC<{ exam: ExamDef }> = ({ exam }) => {
+  const { t, settings } = useApp();
   const { passExam } = useProgress();
   const paper = useMemo(() => makePaper(exam), [exam]);
   const [stage, setStage] = useState<'intro' | Section | 'result'>('intro');
   const [index, setIndex] = useState(0);
   const [sectionStarted, setSectionStarted] = useState(false);
+  const [solved, setSolved] = useState<ExamQuestion[]>([]);
   const [score, setScore] = useState<ExamScore>({ abacus: 0, mental: 0, flash: 0 });
 
   const nextSection = (from: Section) => {
@@ -125,6 +165,9 @@ const ExamRunner: React.FC<{ exam: ExamDef }> = ({ exam }) => {
   }
 
   if (stage === 'result') {
+    const missed = SECTIONS.flatMap(section => paper[section].filter(q => !solved.includes(q)).map(question => ({ section, question })));
+    const weakest = SECTIONS.reduce((a, b) => score[a] / PER_SECTION[a] <= score[b] / PER_SECTION[b] ? a : b);
+    const review = weakest === 'flash' ? routeHref('mental', 'flash') : routeHref('practice', weakest === 'mental' ? 'mental' : 'drill');
     return (
       <div className="space-y-5">
         {result.passed ? (
@@ -141,6 +184,13 @@ const ExamRunner: React.FC<{ exam: ExamDef }> = ({ exam }) => {
             {SECTIONS.map(s => <li key={s}>{fill(t.exams.sectionScore, { name: sectionName(s), correct: score[s], total: PER_SECTION[s] })}</li>)}
           </ul>
         </Card>
+        {score[weakest] < PER_SECTION[weakest] && (
+          <div className="space-y-2">
+            <p className="font-bold">{t.coach.focus}</p>
+            <a href={review} className={buttonClass()}>{t.nav.practice} · {sectionName(weakest)}</a>
+          </div>
+        )}
+        {missed.length > 0 && <PaperReview items={missed} />}
         <a href={routeHref('exams')} className={buttonClass('quiet')}>{t.nav.back}</a>
       </div>
     );
@@ -153,13 +203,17 @@ const ExamRunner: React.FC<{ exam: ExamDef }> = ({ exam }) => {
       <Card className="p-6 space-y-4 text-center">
         <p className="text-sm font-bold uppercase tracking-wider text-shu">{fill(t.exams.sectionIntro, { n: SECTIONS.indexOf(section) + 1, name: sectionName(section) })}</p>
         <p className="text-muted">{PER_SECTION[section]}{section !== 'flash' && ` · ${fill(t.common.minutes, { m: exam.minutes[section] })}`}</p>
+        {section === 'flash' && (settings.stepFlash || settings.pace === 'manual') && <p>{t.access.flash}</p>}
         <Button autoFocus onClick={() => setSectionStarted(true)}>{t.common.start}</Button>
       </Card>
     );
   }
 
   const answer = (n: number) => {
-    if (n === questions[index].answer) setScore(s => ({ ...s, [section]: s[section] + 1 }));
+    if (n === questions[index].answer) {
+      setSolved(previous => [...previous, questions[index]]);
+      setScore(s => ({ ...s, [section]: s[section] + 1 }));
+    }
     if (index + 1 >= questions.length) nextSection(section);
     else setIndex(i => i + 1);
   };

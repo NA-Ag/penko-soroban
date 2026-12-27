@@ -23,10 +23,10 @@ const FreeAbacus: React.FC = () => {
       <PageTitle>{t.free.title}</PageTitle>
       <p className="text-muted mb-6 max-w-2xl">{t.free.intro}</p>
 
-      <div className="flex items-end justify-between gap-4 mb-3">
+      <div className="flex flex-wrap items-end justify-between gap-4 mb-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-muted">{t.abacus.value}</p>
-          <p className="font-display text-5xl font-extrabold tabular" aria-live="polite">{toNumber(board).toLocaleString()}</p>
+          <p className="font-display break-all text-3xl sm:text-5xl font-extrabold tabular" aria-live="polite">{toNumber(board).toLocaleString()}</p>
         </div>
         <Button variant="quiet" onClick={() => setBoard(emptyBoard(rods))}>
           <RotateCcw size={16} aria-hidden="true" />
@@ -37,7 +37,7 @@ const FreeAbacus: React.FC = () => {
       <Abacus board={board} onChange={setBoard} showValues={settings.showRodValues} />
 
       <div className="mt-6 flex flex-wrap items-center gap-x-8 gap-y-2">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <span className="text-sm font-medium text-muted">{t.free.rods}</span>
           <Choice label={t.free.rods} value={rods} options={ROD_OPTIONS.map(n => ({ value: n, label: String(n) }))} onChange={changeRods} />
         </div>

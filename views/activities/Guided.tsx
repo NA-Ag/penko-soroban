@@ -1,8 +1,10 @@
+import { useAdvance } from '../../components/useAdvance';
+import { Walkthrough } from '../../components/Walkthrough';
 import React, { useMemo, useState } from 'react';
 import type { Activity } from '../../core/lessons';
-import { fromNumber, planOperation, type Board } from '../../core/abacus';
-import { createTracker, track } from '../../core/tracker';
-import { explainStep, formatProblem } from '../../core/explain';
+import { applyMove, fromNumber, toNumber, planOperation, type Board } from '../../core/abacus';
+import { createTracker, movesToSet, track } from '../../core/tracker';
+import { explainStep, formatProblem, placeName } from '../../core/explain';
 import { fill } from '../../i18n';
 import { useApp } from '../../AppContext';
 import { Abacus } from '../../components/Abacus';
@@ -30,22 +32,30 @@ const Guided: React.FC<ActivityProps<Guided>> = ({ activity, onDone }) => {
   }, [activity, start, unitRod]);
 
   const [index, setIndex] = useState(0);
-  const { board, set, undo, reset, canUndo } = useBoard(start);
+  const { board, history, set, undo, reset, canUndo } = useBoard(start);
   const [slips, setSlips] = useState(0);
   const finished = index >= steps.length;
   const step = steps[Math.min(index, steps.length - 1)];
   const tracker = useMemo(() => createTracker(step.before, step.moves), [step]);
   const state = finished ? { status: 'done' as const } : track(tracker, board);
 
+  // Use the last valid position, even if the learner used a different bead order.
+  const checkpoint = state.status === 'off-track'
+    ? [...history].reverse().find(previous => track(tracker, previous).status === 'on-track')
+    : undefined;
+  const hint = checkpoint ? movesToSet(board, checkpoint)[0] : state.status === 'on-track' ? state.next : null;
+  const advancing = !finished && state.status === 'done';
+
+  const next = () => {
+    reset(board);
+    setIndex(i => i + 1);
+  };
+  const manual = useAdvance(advancing, next, 450);
+
   const change = (next: Board) => {
-    if (finished) return;
+    if (finished || advancing) return;
     set(next);
-    const after = track(tracker, next);
-    if (after.status === 'off-track') setSlips(s => s + 1);
-    if (after.status === 'done') {
-      // Start the next step from this board, so undo can't jump back into a finished step
-      window.setTimeout(() => { reset(next); setIndex(i => i + 1); }, 450);
-    }
+    if (track(tracker, next).status === 'off-track') setSlips(s => s + 1);
   };
 
   const answer = activity.terms.reduce((sum, term) => (term.op === '+' ? sum + term.value : sum - term.value), activity.start);
@@ -53,19 +63,31 @@ const Guided: React.FC<ActivityProps<Guided>> = ({ activity, onDone }) => {
   return (
     <div className="space-y-5">
       <p className="text-center font-extrabold text-3xl sm:text-4xl tabular">{formatProblem(activity.start, activity.terms)}</p>
-      <Bubble tone={finished ? 'good' : state.status === 'off-track' ? 'bad' : 'plain'} pose={finished ? 'jump' : 'talk'}>
+      <Bubble tone={finished || advancing ? 'good' : state.status === 'off-track' ? 'bad' : 'plain'} pose={finished ? 'jump' : 'talk'}>
         {finished ? fill(t.activity.guidedDone, { answer })
-          : state.status === 'off-track' ? t.activity.offTrackGuided
+          : advancing ? t.common.correct
+          : checkpoint ? fill(t.activity.offTrackGuided, { n: toNumber(checkpoint) })
           : explainStep(t, step, unitRod)}
+        {hint && (
+          <span className="block mt-1 font-bold tabular">
+            {placeName(t, hint.rod, unitRod)} · {board[hint.rod]} → {applyMove(board, hint)[hint.rod]}
+          </span>
+        )}
       </Bubble>
-      {finished ? <ContinueButton onClick={() => onDone(slips)} /> : (
+      {manual ? <ContinueButton onClick={next} /> : finished ? <ContinueButton onClick={() => onDone(slips)} /> : (
         <Toolbar>
-          <ToolButton onClick={undo} disabled={!canUndo}>{t.common.undo}</ToolButton>
-          <ToolButton onClick={() => reset(step.before)} disabled={!canUndo}>{t.common.restart}</ToolButton>
+          {checkpoint && (
+            <ToolButton className="text-shu" onClick={() => reset(checkpoint)}>
+              {fill(t.activity.setBack, { n: toNumber(checkpoint) })}
+            </ToolButton>
+          )}
+          {!advancing && <Walkthrough start={activity.start} terms={activity.terms} rods={activity.rods} />}
+          <ToolButton onClick={undo} disabled={!canUndo || advancing}>{t.common.undo}</ToolButton>
+          <ToolButton onClick={() => reset(step.before)} disabled={!canUndo || advancing}>{t.common.restart}</ToolButton>
         </Toolbar>
       )}
       <Abacus board={board} onChange={change} unitRod={unitRod} showValues={settings.showRodValues}
-        hint={state.status === 'on-track' ? state.next : null} />
+        hint={hint} readOnly={finished} />
     </div>
   );
 };

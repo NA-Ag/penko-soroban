@@ -1,11 +1,12 @@
+import { DojoGarden } from '../components/DojoGarden';
 import React, { useRef, useState } from 'react';
 import { Download, Trash2, Upload } from 'lucide-react';
 import { useApp } from '../AppContext';
+import { lessonsIn } from '../core/lessons';
 import { UNITS } from '../core/course';
 import { EXAMS } from '../core/exams';
-import { lessonsIn } from '../core/lessons';
 import { useProgress } from '../core/progress';
-import { Seal } from '../components/Seal';
+import { UnitStamps } from '../components/UnitStamps';
 import { Button, Card, Page, PageTitle } from '../components/ui';
 import { Certificate } from './Exams';
 
@@ -41,26 +42,19 @@ const ProgressView: React.FC = () => {
       <section className="mb-8">
         <h2 className="font-display text-xl font-extrabold">{t.progress.stampCard}</h2>
         <p className="text-sm text-muted mb-3">{t.progress.stampCardBody}</p>
-        <Card className="p-4 sm:p-5 space-y-4">
+        <Card className="scroll-paper">
+          <DojoGarden />
+          <div className="px-4 sm:px-6 divide-y divide-line">
           {UNITS.map((unit, i) => (
-            <div key={unit.id} className="flex items-center gap-3">
-              <span className="w-28 sm:w-44 shrink-0 text-sm font-semibold truncate" title={t.units[unit.id].title}>
+            <div key={unit.id} className="flex flex-col sm:flex-row items-start sm:items-center gap-1 sm:gap-3 py-2">
+              <span className="sm:w-44 shrink-0 text-sm font-semibold" title={t.units[unit.id].title}>
                 {i + 1}. {t.units[unit.id].title}
+                {lessonsIn(unit.id).every(l => lessonDone(l.id)) && <span className="block text-ok text-xs">{t.course.lessonDone}</span>}
               </span>
-              <span className="flex flex-wrap gap-1.5">
-                {lessonsIn(unit.id).map(lesson => {
-                  const done = lessonDone(lesson.id);
-                  const title = (t.lessons[lesson.id as keyof typeof t.lessons] as { title: string }).title;
-                  return (
-                    <span key={lesson.id} title={title} role="img" aria-label={`${title}${done ? ` · ${t.course.lessonDone}` : ''}`}
-                      className={done ? 'text-shu' : 'text-line'}>
-                      <Seal kanji={done ? '済' : unit.kanji} filled={done} size={30} />
-                    </span>
-                  );
-                })}
-              </span>
+              <UnitStamps unit={unit} />
             </div>
           ))}
+          </div>
         </Card>
       </section>
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { applyMove, earth, heaven, tapBead, type Board, type Move } from '../core/abacus';
+import { ToolButton } from './ui';
 import { playBeadClick } from '../core/sound';
 import { fill } from '../i18n';
 import { useApp } from '../AppContext';
@@ -57,6 +58,7 @@ interface AbacusProps {
   showValues?: boolean;
   // A move to point out: its beads glow and an arrow shows the direction
   hint?: Move | null;
+  finger?: Move;
   // Point out a part of the soroban while Penko explains it
   glow?: 'heaven' | 'earth' | 'beam';
   // Rods to draw attention to (e.g. the rod a lesson is about)
@@ -89,14 +91,27 @@ const hintedBeads = (hint: Move | null | undefined, rod: number, value: number) 
 
 export const Abacus: React.FC<AbacusProps> = ({
   board, onChange, readOnly = false, unitRod = board.length - 1, showValues = false,
-  hint, glow, focusRods = [], label, className = '',
+  hint, finger, glow, focusRods = [], label, className = '',
 }) => {
-  const { t } = useApp();
+  const { t, settings } = useApp();
   const gradientId = useId();
   const rods = board.length;
   const width = SIDE * 2 + rods * ROD_GAP;
   const height = HEIGHT + (showValues ? VALUE_ROW : 0);
-  const [focusedRod, setFocusedRod] = useState(unitRod);
+  const [selected, setFocusedRod] = useState(unitRod);
+  useEffect(() => { setFocusedRod(unitRod); }, [rods, unitRod]);
+  // A narrower abacus may no longer contain the previously selected rod.
+  const focusedRod = selected < rods ? selected : unitRod;
+  const current = board[focusedRod];
+  const describe = (value: number) =>
+    `${t.access.upper} ${heaven(value) ? t.access.active : t.access.inactive}. ${t.access.lower}: ${earth(value)}.`;
+  const rodName = (rod: number) => fill(t.abacus.rod, { n: rods - rod, value: board[rod] });
+  const hintText = hint ? [
+    rodName(hint.rod),
+    hint.bead === 'heaven' ? t.access.upper : t.access.lower,
+    Math.abs(hint.delta),
+    (hint.bead === 'heaven' ? hint.delta > 0 : hint.delta < 0) ? t.access.down : t.access.up,
+  ].join(' · ') : '';
   // The focus ring shows for keyboard focus only, not when a bead is tapped
   const [keyboardFocus, setKeyboardFocus] = useState(false);
   const rodRefs = useRef<(SVGGElement | null)[]>([]);
@@ -106,7 +121,9 @@ export const Abacus: React.FC<AbacusProps> = ({
   const move = (m: Move) => {
     if (readOnly || !onChange) return;
     try {
-      onChange(applyMove(board, m), m);
+      const next = applyMove(board, m);
+      setFocusedRod(m.rod);
+      onChange(next, m);
       playBeadClick();
     } catch {
       /* not a move a real soroban can make (e.g. a keyboard press past the last bead) */
@@ -130,7 +147,9 @@ export const Abacus: React.FC<AbacusProps> = ({
   };
 
   return (
-    <div ref={wrapper} className={`w-full overflow-x-auto ${className}`}>
+    <div>
+      <div role="status" aria-atomic="true" className={settings.beadControls && hintText ? 'font-bold text-center mb-2' : 'sr-only'} id={`${gradientId}-hint`}>{hintText}</div>
+      <div ref={wrapper} className={`w-full overflow-x-auto ${className}`}>
       <svg
         viewBox={`0 0 ${width} ${height}`}
         role="group"
@@ -167,7 +186,7 @@ export const Abacus: React.FC<AbacusProps> = ({
 
         {/* Beam, with a unit dot every third rod counted from the ones rod */}
         <rect x={FRAME - 4} y={BEAM_Y} width={width - 2 * FRAME + 8} height={BEAM_H} fill={`url(#${gradientId}-wood)`}
-          strokeWidth={glow === 'beam' ? 3 : 0} className={glow === 'beam' ? 'animate-pulse' : undefined} style={{ stroke: 'rgb(var(--shu))' }} />
+          strokeWidth={glow === 'beam' ? 3 : 0} className={glow === 'beam' && !settings.contrast ? 'animate-pulse' : undefined} style={{ stroke: 'rgb(var(--shu))' }} />
         {board.map((_, rod) => (unitRod - rod) % 3 === 0 && (
           <circle key={`dot-${rod}`} cx={SIDE + rod * ROD_GAP + ROD_GAP / 2} cy={BEAM_Y + BEAM_H / 2} r="2.6" style={{ fill: 'rgb(var(--paper))' }}>
             <title>{rod === unitRod ? t.abacus.unitRod : ''}</title>
@@ -183,7 +202,7 @@ export const Abacus: React.FC<AbacusProps> = ({
           const beadProps = (glow: boolean) => ({
             style: { fill: `url(#${gradientId}-bead)`, stroke: glow ? 'rgb(var(--shu))' : 'rgb(0 0 0 / 0.35)' },
             strokeWidth: glow ? 3 : 1,
-            className: glow ? 'animate-pulse' : undefined,
+            className: glow && !settings.contrast ? 'animate-pulse' : undefined,
           });
           return (
             <g
@@ -191,7 +210,10 @@ export const Abacus: React.FC<AbacusProps> = ({
               ref={el => { rodRefs.current[rod] = el; }}
               role={interactive ? 'slider' : 'img'}
               tabIndex={interactive ? (rod === focusedRod ? 0 : -1) : undefined}
-              aria-label={fill(t.abacus.rod, { n: rods - rod, value })}
+              aria-label={rodName(rod)}
+              aria-orientation={interactive ? 'vertical' : undefined}
+              aria-valuetext={interactive ? `${value}. ${describe(value)}` : undefined}
+              aria-describedby={`${gradientId}-${interactive ? 'help' : 'detail-' + rod} ${gradientId}-hint`}
               aria-valuemin={interactive ? 0 : undefined}
               aria-valuemax={interactive ? 9 : undefined}
               aria-valuenow={interactive ? value : undefined}
@@ -201,14 +223,14 @@ export const Abacus: React.FC<AbacusProps> = ({
               className={interactive ? 'cursor-pointer outline-none' : undefined}
             >
               {/* Heaven bead */}
-              <g style={{ transform: `translateY(${heavenY(heaven(value) === 1)}px)`, transition: 'transform 120ms ease-out' }}
+              <g style={{ transform: `translateY(${heavenY(heaven(value) === 1)}px)`, transition: finger ? 'transform 260ms ease-out' : 'transform 120ms ease-out' }}
                 onPointerDown={interactive ? () => move(tapBead(board, rod, 'heaven')) : undefined}>
                 <rect x={cx - ROD_GAP / 2} y={-3} width={ROD_GAP} height={BEAD_H + 6} fill="transparent" />
                 <path d={beadPath(cx, 0)} {...beadProps(hinted.heaven || glow === 'heaven')} />
               </g>
               {/* Earth beads */}
               {[0, 1, 2, 3].map(i => (
-                <g key={i} style={{ transform: `translateY(${earthY(i, activeEarth)}px)`, transition: 'transform 120ms ease-out' }}
+                <g key={i} style={{ transform: `translateY(${earthY(i, activeEarth)}px)`, transition: finger ? 'transform 260ms ease-out' : 'transform 120ms ease-out' }}
                   onPointerDown={interactive ? () => move(tapBead(board, rod, 'earth', i)) : undefined}>
                   <rect x={cx - ROD_GAP / 2} y={0} width={ROD_GAP} height={BEAD_H} fill="transparent" />
                   <path d={beadPath(cx, 0)} {...beadProps(hinted.earth.has(i) || glow === 'earth')} />
@@ -221,10 +243,24 @@ export const Abacus: React.FC<AbacusProps> = ({
                 const down = hint.bead === 'heaven' ? towardBeam : !towardBeam;
                 const x = cx + BEAD_W / 2 + 2;
                 return (
-                  <path d={down ? `M${x},${y - 9} l0,16 m-5,-6 l5,6 l5,-6` : `M${x},${y + 9} l0,-16 m-5,6 l5,-6 l5,6`}
+                  <path pointerEvents="none" d={down ? `M${x},${y - 9} l0,16 m-5,-6 l5,6 l5,-6` : `M${x},${y + 9} l0,-16 m-5,6 l5,-6 l5,6`}
                     fill="none" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{ stroke: 'rgb(var(--shu))' }} />
                 );
               })()}
+              {finger?.rod === rod && (
+                <g aria-hidden="true" pointerEvents="none" style={{
+                  transform: `translate(${cx}px, ${finger.bead === 'heaven' ? heavenY(!!heaven(value)) : earthY(0, activeEarth)}px)`,
+                  transition: 'transform 260ms ease-out',
+                }}>
+                  <g transform={finger.bead === 'earth' && finger.delta > 0 ? 'translate(0 21)' : 'translate(0 5)'}>
+                    <path d={finger.bead === 'earth' && finger.delta > 0
+                      ? 'M34 45 Q17 43 10 28 L-2 12 C-8 -1 7 -6 14 6 L24 19 L34 21Z'
+                      : 'M34 20 L2 8 C-9 4 -5 -9 6 -7 L34 1Z'}
+                      fill="#f4c391" stroke="#573827" strokeWidth="1.6" />
+                    <ellipse cx="6" cy="3" rx="4.5" ry="3" fill="#ffe5c5" />
+                  </g>
+                </g>
+              )}
               {rod === focusedRod && interactive && keyboardFocus && (
                 <rect x={cx - ROD_GAP / 2 + 2} y={FRAME + 1} width={ROD_GAP - 4} height={HEIGHT - 2 * FRAME - 2} rx="4" fill="none"
                   strokeWidth="2.5" style={{ stroke: 'rgb(var(--shu))' }} />
@@ -236,6 +272,31 @@ export const Abacus: React.FC<AbacusProps> = ({
           );
         })}
       </svg>
+      </div>
+      {!readOnly && onChange && settings.beadControls && (
+        <fieldset className="mt-3 space-y-2 rounded-xl border border-line p-3">
+          <legend className="font-bold px-1">{t.access.controls}</legend>
+          <select aria-label={t.abacus.label} className="border border-line bg-surface rounded-lg p-2 w-full"
+            value={focusedRod} onChange={e => setFocusedRod(Number(e.target.value))}>
+            {board.map((_, rod) => <option key={rod} value={rod}>{rodName(rod)}</option>)}
+          </select>
+          <p role="status" aria-atomic="true">{rodName(focusedRod)}. {describe(current)}</p>
+          <div className="flex flex-wrap gap-2">
+            <ToolButton onClick={() => move(tapBead(board, focusedRod, 'heaven'))}>
+              {t.access.upper} · {heaven(current) ? t.access.up : t.access.down}
+            </ToolButton>
+            {([1, -1] as const).map(delta => (
+              <ToolButton key={delta} disabled={earth(current) === (delta > 0 ? 4 : 0)}
+                onClick={() => move({ rod: focusedRod, bead: 'earth', delta })}>
+                {t.access.lower} · {delta > 0 ? t.access.up : t.access.down}
+              </ToolButton>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {readOnly && board.map((value, rod) => (
+        <span key={rod} hidden id={`${gradientId}-detail-${rod}`}>{describe(value)}</span>
+      ))}
       {!readOnly && <p id={`${gradientId}-help`} className="sr-only">{t.abacus.rodHelp}</p>}
     </div>
   );

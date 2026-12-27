@@ -8,5 +8,5 @@ export const useBoard = (initial: Board) => {
   const set = useCallback((next: Board) => setHistory(h => [...h, next]), []);
   const undo = useCallback(() => setHistory(h => (h.length > 1 ? h.slice(0, -1) : h)), []);
   const reset = useCallback((to: Board) => setHistory([to]), []);
-  return { board, set, undo, reset, canUndo: history.length > 1 };
+  return { board, history, set, undo, reset, canUndo: history.length > 1 };
 };

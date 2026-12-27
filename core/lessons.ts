@@ -8,7 +8,7 @@ import type { UnitId } from './course';
 // What a lesson asks the learner to do, one screen at a time
 export type Activity =
   // Penko explains, optionally with an abacus showing a number
-  | { type: 'say'; text: string; board?: { value: number; rods: number; glow?: 'heaven' | 'earth' | 'beam' } }
+  | { type: 'say'; text: string; fingers?: boolean; tryValue?: number; board?: { value: number; rods: number; glow?: 'heaven' | 'earth' | 'beam' } }
   // Show these numbers on the abacus
   | { type: 'set'; text?: string; values: number[]; rods: number }
   // Show random numbers with this many digits
@@ -50,13 +50,13 @@ export const LESSONS: Lesson[] = [
   // ── Unit 1: Meet the soroban ───────────────────────────────────────────────
   {
     id: 'meet-beads', unit: 'meet', activities: [
-      { type: 'say', text: 'intro', board: { value: 0, rods: 3 } },
-      { type: 'say', text: 'heaven', board: { value: 5, rods: 1, glow: 'heaven' } },
-      { type: 'say', text: 'earth', board: { value: 3, rods: 1, glow: 'earth' } },
+      { type: 'say', text: 'intro', board: { value: 0, rods: 1 }, tryValue: 1 },
+      { type: 'say', text: 'earth', board: { value: 1, rods: 1 }, tryValue: 3 },
+      { type: 'set', text: 'setEarth', values: [4, 2], rods: 1 },
+      { type: 'say', text: 'heaven', board: { value: 0, rods: 1 }, tryValue: 5 },
       { type: 'say', text: 'count', board: { value: 7, rods: 1 } },
-      { type: 'set', text: 'setEarth', values: [1, 3, 4, 2], rods: 1 },
-      { type: 'set', text: 'setHeaven', values: [5, 7, 9, 6], rods: 1 },
-      { type: 'say', text: 'fingers' },
+      { type: 'set', text: 'setHeaven', values: [7, 9, 6], rods: 1 },
+      { type: 'say', text: 'fingers', fingers: true },
       { type: 'set-random', digits: 1, count: 5, rods: 1 },
     ],
   },

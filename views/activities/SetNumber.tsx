@@ -1,3 +1,4 @@
+import { useAdvance } from '../../components/useAdvance';
 import React, { useMemo, useState } from 'react';
 import type { Activity } from '../../core/lessons';
 import { emptyBoard, fromNumber, sameBoard, type Board } from '../../core/abacus';
@@ -8,7 +9,7 @@ import { useApp } from '../../AppContext';
 import { Abacus } from '../../components/Abacus';
 import { Bubble } from '../../components/Bubble';
 import { ToolButton, Toolbar } from '../../components/ui';
-import { AFTER_CORRECT_MS, Counter, type ActivityProps } from './shared';
+import { AFTER_CORRECT_MS, ContinueButton, Counter, type ActivityProps } from './shared';
 
 type SetActivity = Extract<Activity, { type: 'set' | 'set-random' }>;
 
@@ -38,14 +39,16 @@ const SetNumber: React.FC<ActivityProps<SetActivity>> = ({ activity, texts, onDo
     if (sameBoard(next, goal)) {
       setSolved(true);
       setShowHint(false);
-      window.setTimeout(() => {
-        if (index + 1 >= targets.length) return onDone(slips);
-        setIndex(i => i + 1);
-        setBoard(emptyBoard(activity.rods));
-        setSolved(false);
-      }, AFTER_CORRECT_MS);
     }
   };
+
+  const advance = () => {
+    if (index + 1 >= targets.length) return onDone(slips);
+    setIndex(i => i + 1);
+    setBoard(emptyBoard(activity.rods));
+    setSolved(false);
+  };
+  const manual = useAdvance(solved, advance, AFTER_CORRECT_MS);
 
   const prompt = activity.text ? fill(texts[activity.text], { n: target }) : fill(t.activity.set, { n: target });
 
@@ -56,10 +59,10 @@ const SetNumber: React.FC<ActivityProps<SetActivity>> = ({ activity, texts, onDo
         {solved ? t.common.correct : prompt}
       </Bubble>
       <p className="text-center font-extrabold text-5xl tabular" aria-hidden="true">{target}</p>
-      <Toolbar>
+      {manual ? <ContinueButton onClick={advance} /> : <Toolbar>
         <ToolButton onClick={() => { setShowHint(true); setSlips(s => s + 1); }} disabled={solved || showHint}>{t.common.hint}</ToolButton>
         <ToolButton onClick={() => setBoard(emptyBoard(activity.rods))} disabled={solved}>{t.abacus.clear}</ToolButton>
-      </Toolbar>
+      </Toolbar>}
       <Abacus board={board} onChange={change} hint={hint} showValues={settings.showRodValues} />
     </div>
   );

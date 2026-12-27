@@ -2,7 +2,7 @@ import React from 'react';
 import { useApp } from '../../AppContext';
 import { Button } from '../../components/ui';
 
-// Every activity reports back how many slips (mistakes and hints) it took; that sets the stars
+// Mistakes and hints are local to the activity. Only lesson completion is saved.
 export interface ActivityProps<A> {
   activity: A;
   // Lesson text for this lesson: activities with a `text` key look their words up here
