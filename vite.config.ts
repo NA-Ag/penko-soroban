@@ -1,6 +1,7 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { contentPolicy } from './contentPolicy';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
@@ -8,6 +9,7 @@ export default defineConfig({
   server: { port: 3000, host: '0.0.0.0' },
   plugins: [
     react(),
+    contentPolicy(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
