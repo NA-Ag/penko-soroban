@@ -1,0 +1,14 @@
+{
+  "name": "Penko Soroban",
+  "url": "https://soroban.penkosoftware.org/",
+  "code": "https://github.com/NA-Ag/penko-soroban",
+  "title": "Penko Soroban: learn the abacus and mental math",
+  "description": "Learn the Japanese abacus step by step, from your first bead to Flash Anzan mental math. Free, open source, no account, works offline.",
+  "category": "EducationalApplication",
+  "intro": "A free course in the Japanese abacus, from your first bead to mental math.",
+  "points": [
+    "31 lessons with Penko the penguin",
+    "Practice, mental math and exams",
+    "16 languages, with no account"
+  ]
+}

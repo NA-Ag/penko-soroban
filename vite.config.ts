@@ -2,6 +2,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { contentPolicy } from './contentPolicy';
+import { websitePlugin } from './website';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
@@ -9,6 +10,7 @@ export default defineConfig({
   server: { port: 3000, host: '0.0.0.0' },
   plugins: [
     react(),
+    websitePlugin(),
     contentPolicy(),
     VitePWA({
       registerType: 'autoUpdate',
